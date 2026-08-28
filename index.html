@@ -1,253 +1,3349 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Motion Lab 🖐️</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #000; overflow: hidden; }
-    #output_canvas {
-      position: fixed;
-      top: 0; left: 0;
-      width: 100%; height: 100%;
-    }
-    #status {
-      position: fixed;
-      top: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      color: #00ff88;
-      font-family: 'Courier New', monospace;
-      font-size: 14px;
-      letter-spacing: 3px;
-      z-index: 100;
-      text-shadow: 0 0 10px #00ff88;
-    }
-    #fps {
-      position: fixed;
-      top: 50px;
-      left: 20px;
-      color: #00ff88;
-      font-family: 'Courier New', monospace;
-      font-size: 12px;
-      z-index: 100;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion Lab 🖐️</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+html,body{
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:#000;
+    font-family:"Courier New",monospace;
+}
+
+#canvas{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+}
+
+#status{
+    position:fixed;
+    top:18px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:20;
+    color:#00ff88;
+    font-size:13px;
+    letter-spacing:3px;
+    text-shadow:0 0 12px #00ff88;
+}
+
+#fps,#track{
+    position:fixed;
+    top:18px;
+    z-index:20;
+    color:#aaa;
+    font-size:10px;
+}
+
+#fps{right:190px}
+#track{right:20px}
+
+#start{
+    position:fixed;
+    right:18px;
+    top:12px;
+    z-index:50;
+    padding:12px 20px;
+    background:rgba(0,15,10,.9);
+    border:1px solid #00ff88;
+    color:#00ff88;
+    font:12px "Courier New";
+    letter-spacing:2px;
+    cursor:pointer;
+}
+
+#start.running{
+    color:#ff4d6d;
+    border-color:#ff4d6d;
+}
+
+#panel{
+    position:fixed;
+    left:18px;
+    top:50%;
+    transform:translateY(-50%);
+    z-index:50;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+}
+
+.mode{
+    width:190px;
+    padding:13px;
+    background:rgba(0,15,10,.85);
+    border:1px solid rgba(0,255,136,.3);
+    color:#00ff88;
+    font:11px "Courier New";
+    text-align:left;
+    cursor:pointer;
+}
+
+.mode.active{
+    border-color:#00ff88;
+    background:rgba(0,255,136,.12);
+    box-shadow:0 0 20px rgba(0,255,136,.2);
+}
+
+.mode small{
+    display:block;
+    opacity:.45;
+    margin-bottom:5px;
+}
+
+#hud{
+    position:fixed;
+    left:18px;
+    bottom:18px;
+    z-index:30;
+    color:#888;
+    font-size:11px;
+    line-height:1.8;
+}
+
+#health{
+    color:#ff4d6d;
+    font-size:17px;
+    text-shadow:0 0 8px #ff0044;
+}
+
+#wave{
+    color:#00ff88;
+    font-size:15px;
+}
+
+#score{
+    color:#00d9ff;
+    font-size:15px;
+}
+
+#timer{
+    color:#ffaa00;
+    font-size:18px;
+}
+
+#objective{
+    max-width:420px;
+}
+
+#center{
+    position:fixed;
+    inset:0;
+    z-index:40;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .2s;
+}
+
+#center .big{
+    color:#00ff88;
+    font-size:52px;
+    letter-spacing:8px;
+    text-shadow:
+        0 0 15px #00ff88,
+        0 0 45px #00ff88;
+}
+
+#center .sub{
+    margin-top:15px;
+    color:#aaa;
+    font-size:12px;
+    letter-spacing:4px;
+}
+
+#gameOver{
+    display:none;
+    position:fixed;
+    inset:0;
+    z-index:100;
+    background:rgba(0,0,0,.75);
+    backdrop-filter:blur(8px);
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+}
+
+#gameOver h1{
+    color:#ff4d6d;
+    font-size:50px;
+    letter-spacing:7px;
+    text-shadow:0 0 25px #ff0044;
+}
+
+#gameOver p{
+    margin-top:18px;
+    color:#aaa;
+    font-size:11px;
+    letter-spacing:3px;
+}
+</style>
 </head>
+
 <body>
-  <canvas id="output_canvas"></canvas>
-  <div id="status">INITIALIZING...</div>
-  <div id="fps">FPS: --</div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<canvas id="canvas"></canvas>
 
-  <script>
-    const canvas = document.getElementById('output_canvas');
-    const ctx = canvas.getContext('2d');
-    const statusEl = document.getElementById('status');
-    const fpsEl = document.getElementById('fps');
+<div id="status">INITIALIZING CAMERA...</div>
+<div id="fps">FPS: --</div>
+<div id="track">BODY: --</div>
 
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+<button id="start">▶ START</button>
 
-    window.addEventListener('resize', () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    });
+<div id="panel">
 
-    const ball = {
-      x: window.innerWidth / 2,
-      y: 300,
-      r: 35,
-      vx: 4,
-      vy: 0,
-      color: '#ff4d6d'
+    <button class="mode active" data-mode="game">
+        <small>MODE 01</small>
+        ☄ BODY DODGE
+    </button>
+
+    <button class="mode" data-mode="physics">
+        <small>MODE 02</small>
+        🧪 PHYSICS LAB
+    </button>
+
+</div>
+
+<div id="hud">
+    <div>HEALTH: <span id="health"></span></div>
+    <div>SCORE: <span id="score">0</span></div>
+    <div>WAVE: <span id="wave">—</span></div>
+    <div>TIMER: <span id="timer">—</span></div>
+    <div id="objective">Press START</div>
+</div>
+
+<div id="center">
+    <div class="big">READY</div>
+    <div class="sub">GET INTO POSITION</div>
+</div>
+
+<div id="gameOver">
+    <h1>GAME OVER</h1>
+    <p>PRESS R TO RESTART</p>
+</div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+
+<script>
+
+/* =========================================================
+   CANVAS
+========================================================= */
+
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+
+function resize(){
+    canvas.width=innerWidth;
+    canvas.height=innerHeight;
+}
+
+resize();
+addEventListener("resize",resize);
+
+
+/* =========================================================
+   UI
+========================================================= */
+
+const statusEl=document.getElementById("status");
+const fpsEl=document.getElementById("fps");
+const trackEl=document.getElementById("track");
+
+const startBtn=document.getElementById("start");
+
+const healthEl=document.getElementById("health");
+const scoreEl=document.getElementById("score");
+const waveEl=document.getElementById("wave");
+const timerEl=document.getElementById("timer");
+const objectiveEl=document.getElementById("objective");
+
+const center=document.getElementById("center");
+const gameOverEl=document.getElementById("gameOver");
+
+
+/* =========================================================
+   CAMERA
+========================================================= */
+
+const video=document.createElement("video");
+
+video.autoplay=true;
+video.playsInline=true;
+video.muted=true;
+
+video.style.display="none";
+
+document.body.appendChild(video);
+
+let cameraOK=false;
+
+async function startCamera(){
+
+    try{
+
+        statusEl.textContent="REQUESTING CAMERA...";
+
+        const stream=
+            await navigator.mediaDevices.getUserMedia({
+
+                video:{
+                    facingMode:"user",
+                    width:{ideal:1280},
+                    height:{ideal:720}
+                },
+
+                audio:false
+
+            });
+
+        video.srcObject=stream;
+
+        await video.play();
+
+        cameraOK=true;
+
+        statusEl.textContent="CAMERA READY";
+
+        trackingLoop();
+
+    }catch(err){
+
+        console.error(err);
+
+        statusEl.textContent=
+            "CAMERA BLOCKED — ALLOW CAMERA";
+
+    }
+
+}
+
+
+/* =========================================================
+   MEDIAPIPE
+========================================================= */
+
+let poseLandmarks=null;
+let handsLandmarks=[];
+
+let lastPose=0;
+let lastHands=0;
+
+const pose=new Pose({
+
+    locateFile:file=>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+
+});
+
+pose.setOptions({
+
+    modelComplexity:1,
+    smoothLandmarks:true,
+    enableSegmentation:false,
+
+    minDetectionConfidence:.35,
+    minTrackingConfidence:.35
+
+});
+
+pose.onResults(result=>{
+
+    if(result.poseLandmarks){
+
+        poseLandmarks=result.poseLandmarks;
+        lastPose=performance.now();
+
+    }
+
+});
+
+
+const hands=new Hands({
+
+    locateFile:file=>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+
+});
+
+hands.setOptions({
+
+    maxNumHands:2,
+    modelComplexity:0,
+
+    minDetectionConfidence:.3,
+    minTrackingConfidence:.3
+
+});
+
+hands.onResults(result=>{
+
+    handsLandmarks=
+        result.multiHandLandmarks || [];
+
+    if(handsLandmarks.length)
+        lastHands=performance.now();
+
+});
+
+
+/* =========================================================
+   TRACKING LOOP
+========================================================= */
+
+let trackerBusy=false;
+let trackerType=0;
+let lastTrackSend=0;
+
+async function trackingLoop(){
+
+    requestAnimationFrame(trackingLoop);
+
+    if(!cameraOK)return;
+    if(video.readyState<2)return;
+    if(trackerBusy)return;
+
+    const now=performance.now();
+
+    const interval=
+        mode==="game"
+        ?30
+        :24;
+
+    if(now-lastTrackSend<interval)
+        return;
+
+    lastTrackSend=now;
+    trackerBusy=true;
+
+    try{
+
+        if(mode==="game"){
+
+            await pose.send({
+                image:video
+            });
+
+        }else{
+
+            if(trackerType===0){
+
+                await pose.send({
+                    image:video
+                });
+
+                trackerType=1;
+
+            }else{
+
+                await hands.send({
+                    image:video
+                });
+
+                trackerType=0;
+
+            }
+
+        }
+
+    }catch(e){
+
+        console.warn(e);
+
+    }
+
+    trackerBusy=false;
+
+}
+
+
+/* =========================================================
+   HELPERS
+========================================================= */
+
+function point(lm){
+
+    return {
+
+        x:(1-lm.x)*canvas.width,
+        y:lm.y*canvas.height
+
     };
 
-    const GRAVITY = 0.5;
-    const BOUNCE = 0.65;
-    const FRICTION = 0.88;
+}
 
-    const CONNECTIONS = [
-      [0,1],[1,2],[2,3],[3,4],
-      [0,5],[5,6],[6,7],[7,8],
-      [0,9],[9,10],[10,11],[11,12],
-      [0,13],[13,14],[14,15],[15,16],
-      [0,17],[17,18],[18,19],[19,20],
-      [5,9],[9,13],[13,17]
-    ];
+function dist(a,b){
 
-    const FINGERTIPS = [4, 8, 12, 16, 20];
-    let allFingertips = [];
-    let frameCount = 0;
-    let lastFpsTime = performance.now();
+    return Math.hypot(
+        a.x-b.x,
+        a.y-b.y
+    );
 
-    const video = document.createElement('video');
-    video.style.display = 'none';
-    document.body.appendChild(video);
+}
 
-    const hands = new Hands({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-    });
+function clamp(v,a,b){
 
-    hands.setOptions({
-      maxNumHands: 2,
-      modelComplexity: 1,
-      minDetectionConfidence: 0.7,
-      minTrackingConfidence: 0.5
-    });
+    return Math.max(
+        a,
+        Math.min(b,v)
+    );
 
-    hands.onResults(onResults);
+}
 
-    const camera = new Camera(video, {
-      onFrame: async () => {
-        await hands.send({ image: video });
-      },
-      width: 1280,
-      height: 720
-    });
-    camera.start();
-    statusEl.textContent = 'LOADING HAND DETECTOR...';
 
-    function onResults(results) {
-      allFingertips = [];
+/* =========================================================
+   BODY STRUCTURE
+========================================================= */
 
-      frameCount++;
-      const now = performance.now();
-      if (now - lastFpsTime >= 1000) {
-        fpsEl.textContent = `FPS: ${frameCount}`;
-        frameCount = 0;
-        lastFpsTime = now;
-      }
+const BODY_LINES=[
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    [11,12],
 
-      // Draw camera feed (mirrored)
-      ctx.save();
-      ctx.scale(-1, 1);
-      ctx.drawImage(results.image, -canvas.width, 0, canvas.width, canvas.height);
-      ctx.restore();
+    [11,13],
+    [13,15],
 
-      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-        statusEl.textContent = `HAND DETECTED ✅ (${results.multiHandLandmarks.length} hand${results.multiHandLandmarks.length > 1 ? 's' : ''})`;
+    [12,14],
+    [14,16],
 
-        results.multiHandLandmarks.forEach(landmarks => {
-          const w = canvas.width;
-          const h = canvas.height;
+    [11,23],
+    [12,24],
 
-          // Draw connections (mirrored x)
-          CONNECTIONS.forEach(([a, b]) => {
-            const A = landmarks[a];
-            const B = landmarks[b];
-            ctx.beginPath();
-            ctx.moveTo((1 - A.x) * w, A.y * h);
-            ctx.lineTo((1 - B.x) * w, B.y * h);
-            ctx.strokeStyle = '#00ff88';
-            ctx.lineWidth = 2.5;
-            ctx.shadowColor = '#00ff88';
-            ctx.shadowBlur = 8;
-            ctx.stroke();
-            ctx.shadowBlur = 0;
-          });
+    [23,24],
 
-          // Draw dots (mirrored x)
-          landmarks.forEach((lm, i) => {
-            const x = (1 - lm.x) * w;
-            const y = lm.y * h;
-            const isTip = FINGERTIPS.includes(i);
+    [23,25],
+    [25,27],
 
-            ctx.beginPath();
-            ctx.arc(x, y, isTip ? 10 : 6, 0, Math.PI * 2);
-            ctx.fillStyle = isTip ? '#ff4d6d' : '#00ff88';
-            ctx.shadowColor = isTip ? '#ff0044' : '#00ff88';
-            ctx.shadowBlur = isTip ? 15 : 8;
-            ctx.fill();
-            ctx.shadowBlur = 0;
+    [24,26],
+    [26,28]
 
-            if (isTip) {
-              allFingertips.push({ x, y });
-            }
-          });
+];
+
+const BODY_JOINTS=[
+
+    11,12,
+    13,14,
+    15,16,
+    23,24,
+    25,26,
+    27,28
+
+];
+
+
+/* =========================================================
+   BIGGER HEAD
+========================================================= */
+
+function getHead(){
+
+    if(!poseLandmarks)
+        return null;
+
+    const nose=poseLandmarks[0];
+    const leftEar=poseLandmarks[7];
+    const rightEar=poseLandmarks[8];
+
+    if(!nose||!leftEar||!rightEar)
+        return null;
+
+    const n=point(nose);
+    const l=point(leftEar);
+    const r=point(rightEar);
+
+    const earDistance=dist(l,r);
+
+    /*
+       BIGGER FACE CIRCLE
+
+       Previously ~0.85.
+       Now ~1.20.
+
+       This is BOTH visual radius
+       and collision hitbox.
+    */
+
+    const radius=
+        clamp(
+            earDistance*1.20,
+            38,
+            105
+        );
+
+    return {
+
+        x:n.x,
+        y:n.y-earDistance*.12,
+
+        r:radius
+
+    };
+
+}
+
+
+/* =========================================================
+   BODY OBJECT
+========================================================= */
+
+function getBody(){
+
+    const body={
+
+        segments:[],
+        circles:[],
+        head:getHead()
+
+    };
+
+    if(!poseLandmarks)
+        return body;
+
+
+    BODY_LINES.forEach(([a,b])=>{
+
+        const A=poseLandmarks[a];
+        const B=poseLandmarks[b];
+
+        if(!A||!B)return;
+
+        body.segments.push({
+
+            a:point(A),
+            b:point(B),
+            r:18
+
         });
 
-      } else {
-        statusEl.textContent = 'SHOW YOUR HAND 🖐️';
-      }
+    });
 
-      updateBall();
-      drawBall();
+
+    BODY_JOINTS.forEach(i=>{
+
+        const lm=poseLandmarks[i];
+
+        if(!lm)return;
+
+        const p=point(lm);
+
+        body.circles.push({
+
+            x:p.x,
+            y:p.y,
+            r:21
+
+        });
+
+    });
+
+
+    return body;
+
+}
+
+
+/* =========================================================
+   DRAW BODY
+========================================================= */
+
+function drawBody(){
+
+    if(!poseLandmarks)
+        return;
+
+    if(performance.now()-lastPose>1500)
+        return;
+
+
+    BODY_LINES.forEach(([a,b])=>{
+
+        const A=poseLandmarks[a];
+        const B=poseLandmarks[b];
+
+        if(!A||!B)return;
+
+        const p1=point(A);
+        const p2=point(B);
+
+        ctx.beginPath();
+
+        ctx.moveTo(
+            p1.x,
+            p1.y
+        );
+
+        ctx.lineTo(
+            p2.x,
+            p2.y
+        );
+
+        ctx.strokeStyle="#00ff88";
+        ctx.lineWidth=5;
+        ctx.lineCap="round";
+
+        ctx.shadowColor="#00ff88";
+        ctx.shadowBlur=9;
+
+        ctx.stroke();
+
+        ctx.shadowBlur=0;
+
+    });
+
+
+    BODY_JOINTS.forEach(i=>{
+
+        const lm=poseLandmarks[i];
+
+        if(!lm)return;
+
+        const p=point(lm);
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            7,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle="#00ff88";
+
+        ctx.shadowColor="#00ff88";
+        ctx.shadowBlur=12;
+
+        ctx.fill();
+
+        ctx.shadowBlur=0;
+
+    });
+
+
+    const head=getHead();
+
+    if(head){
+
+        /*
+           Face circle enlarged.
+        */
+
+        ctx.beginPath();
+
+        ctx.arc(
+            head.x,
+            head.y,
+            head.r,
+            0,
+            Math.PI*2
+        );
+
+        ctx.strokeStyle="#00ff88";
+        ctx.lineWidth=4;
+
+        ctx.shadowColor="#00ff88";
+        ctx.shadowBlur=18;
+
+        ctx.stroke();
+
+        ctx.shadowBlur=0;
+
+        /*
+           Small inner ring gives
+           better visual face tracking.
+        */
+
+        ctx.beginPath();
+
+        ctx.arc(
+            head.x,
+            head.y,
+            head.r*.82,
+            0,
+            Math.PI*2
+        );
+
+        ctx.strokeStyle=
+            "rgba(0,255,136,.18)";
+
+        ctx.lineWidth=1;
+
+        ctx.stroke();
+
     }
 
-    function updateBall() {
-      ball.vy += GRAVITY;
+}
 
-      if (ball.x + ball.r > canvas.width) {
-        ball.x = canvas.width - ball.r;
-        ball.vx *= -BOUNCE;
-      }
-      if (ball.x - ball.r < 0) {
-        ball.x = ball.r;
-        ball.vx *= -BOUNCE;
-      }
-      if (ball.y + ball.r > canvas.height) {
-        ball.y = canvas.height - ball.r;
-        ball.vy *= -BOUNCE;
-        ball.vx *= FRICTION;
-      }
-      if (ball.y - ball.r < 0) {
-        ball.y = ball.r;
-        ball.vy *= -BOUNCE;
-      }
 
-      allFingertips.forEach(tip => {
-        const dx = ball.x - tip.x;
-        const dy = ball.y - tip.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const minDist = ball.r + 20;
+/* =========================================================
+   HAND DRAWING
+========================================================= */
 
-        if (dist < minDist && dist > 0) {
-          const angle = Math.atan2(dy, dx);
-          const overlap = minDist - dist;
-          ball.x += Math.cos(angle) * overlap * 0.5;
-          ball.y += Math.sin(angle) * overlap * 0.5;
-          const force = overlap * 0.35;
-          ball.vx += Math.cos(angle) * force;
-          ball.vy += Math.sin(angle) * force;
+const HAND_LINES=[
 
-          const spd = Math.sqrt(ball.vx ** 2 + ball.vy ** 2);
-          if (spd > 20) {
-            ball.vx = (ball.vx / spd) * 20;
-            ball.vy = (ball.vy / spd) * 20;
-          }
+    [0,1],[1,2],[2,3],[3,4],
+
+    [0,5],[5,6],[6,7],[7,8],
+
+    [0,9],[9,10],[10,11],[11,12],
+
+    [0,13],[13,14],[14,15],[15,16],
+
+    [0,17],[17,18],[18,19],[19,20],
+
+    [5,9],[9,13],[13,17]
+
+];
+
+
+function drawHands(){
+
+    if(mode!=="physics")
+        return;
+
+    if(performance.now()-lastHands>1500)
+        return;
+
+
+    handsLandmarks.forEach(hand=>{
+
+        HAND_LINES.forEach(([a,b])=>{
+
+            const A=point(hand[a]);
+            const B=point(hand[b]);
+
+            ctx.beginPath();
+
+            ctx.moveTo(A.x,A.y);
+            ctx.lineTo(B.x,B.y);
+
+            ctx.strokeStyle="#00ff88";
+            ctx.lineWidth=3;
+
+            ctx.shadowColor="#00ff88";
+            ctx.shadowBlur=7;
+
+            ctx.stroke();
+
+            ctx.shadowBlur=0;
+
+        });
+
+
+        hand.forEach((lm,i)=>{
+
+            const p=point(lm);
+
+            const tip=
+                [4,8,12,16,20]
+                .includes(i);
+
+            ctx.beginPath();
+
+            ctx.arc(
+                p.x,
+                p.y,
+                tip?9:5,
+                0,
+                Math.PI*2
+            );
+
+            ctx.fillStyle=
+                tip
+                ?" #ff4d6d"
+                :"#00ff88";
+
+            ctx.shadowColor=
+                tip
+                ?" #ff0044"
+                :"#00ff88";
+
+            ctx.shadowBlur=
+                tip?15:8;
+
+            ctx.fill();
+
+            ctx.shadowBlur=0;
+
+        });
+
+    });
+
+}
+
+
+/* =========================================================
+   BALLS
+========================================================= */
+
+let balls=[];
+
+const MAX_BALLS=25;
+
+const GRAVITY=.12;
+
+function makeBall(side=0,giant=false){
+
+    const r=
+        giant
+        ?70
+        :18+Math.random()*24;
+
+    const speed=
+        2.5+
+        Math.random()*2.5;
+
+    let x,y,vx,vy;
+
+
+    if(side===0){
+
+        x=r+
+          Math.random()*
+          (canvas.width-r*2);
+
+        y=-r;
+
+        vx=(Math.random()-.5)*2;
+        vy=speed;
+
+    }
+
+
+    if(side===1){
+
+        x=canvas.width+r;
+
+        y=r+
+          Math.random()*
+          (canvas.height-r*2);
+
+        vx=-speed;
+        vy=(Math.random()-.5)*2;
+
+    }
+
+
+    if(side===2){
+
+        x=r+
+          Math.random()*
+          (canvas.width-r*2);
+
+        y=canvas.height+r;
+
+        vx=(Math.random()-.5)*2;
+        vy=-speed;
+
+    }
+
+
+    if(side===3){
+
+        x=-r;
+
+        y=r+
+          Math.random()*
+          (canvas.height-r*2);
+
+        vx=speed;
+        vy=(Math.random()-.5)*2;
+
+    }
+
+
+    return {
+
+        x,y,vx,vy,r,
+
+        age:0,
+
+        alpha:1,
+
+        rotation:Math.random()*6.28,
+
+        spin:(Math.random()-.5)*.12,
+
+        grab:false,
+
+        grabHand:null,
+
+        giant
+
+    };
+
+}
+
+
+/* =========================================================
+   HAND POINTS
+========================================================= */
+
+function getHandPoints(){
+
+    if(mode!=="physics")
+        return [];
+
+    if(performance.now()-lastHands>1500)
+        return [];
+
+    const arr=[];
+
+
+    handsLandmarks.forEach(hand=>{
+
+        [
+            0,5,9,13,17,
+            4,8,12,16,20
+        ].forEach(i=>{
+
+            if(hand[i]){
+
+                const p=point(hand[i]);
+
+                arr.push({
+
+                    x:p.x,
+                    y:p.y,
+
+                    r:
+                        i===0
+                        ?32
+                        :18
+
+                });
+
+            }
+
+        });
+
+    });
+
+
+    return arr;
+
+}
+
+
+/* =========================================================
+   GRAB
+========================================================= */
+
+function handleGrab(ball){
+
+    const hands=getHandPoints();
+
+    let nearest=null;
+    let nearestDistance=Infinity;
+
+
+    hands.forEach(h=>{
+
+        const d=Math.hypot(
+            ball.x-h.x,
+            ball.y-h.y
+        );
+
+        if(
+            d<
+            ball.r+h.r+22
+            &&
+            d<
+            nearestDistance
+        ){
+
+            nearest=h;
+            nearestDistance=d;
+
         }
-      });
 
-      ball.x += ball.vx;
-      ball.y += ball.vy;
+    });
+
+
+    if(nearest){
+
+        if(!ball.grab){
+
+            ball.grab=true;
+
+            ball.grabHand={
+
+                x:nearest.x,
+                y:nearest.y
+
+            };
+
+        }
+
+
+        const old=ball.grabHand;
+
+        const dx=
+            nearest.x-old.x;
+
+        const dy=
+            nearest.y-old.y;
+
+
+        ball.x=nearest.x;
+        ball.y=nearest.y;
+
+
+        ball.vx=dx*.9;
+        ball.vy=dy*.9;
+
+
+        ball.grabHand={
+
+            x:nearest.x,
+            y:nearest.y
+
+        };
+
+
+        return true;
+
     }
 
-    function drawBall() {
-      const grad = ctx.createRadialGradient(
-        ball.x, ball.y, 0,
-        ball.x, ball.y, ball.r * 2
-      );
-      grad.addColorStop(0, 'rgba(255,100,100,0.9)');
-      grad.addColorStop(1, 'rgba(255,0,68,0)');
 
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.r * 2, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
+    if(ball.grab){
 
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-      ctx.fillStyle = ball.color;
-      ctx.shadowColor = '#ff0044';
-      ctx.shadowBlur = 25;
-      ctx.fill();
-      ctx.shadowBlur = 0;
+        ball.grab=false;
+
+        ball.vx*=1.7;
+        ball.vy*=1.7;
+
     }
-  </script>
+
+
+    return false;
+
+}
+
+
+/* =========================================================
+   BALL / BODY COLLISION
+========================================================= */
+
+function closest(p,a,b){
+
+    const dx=b.x-a.x;
+    const dy=b.y-a.y;
+
+    const len=dx*dx+dy*dy;
+
+    if(!len)return a;
+
+    let t=
+        ((p.x-a.x)*dx+
+         (p.y-a.y)*dy)/len;
+
+    t=clamp(t,0,1);
+
+    return {
+
+        x:a.x+dx*t,
+        y:a.y+dy*t
+
+    };
+
+}
+
+
+function ballPointCollision(ball,p,r){
+
+    const dx=
+        ball.x-p.x;
+
+    const dy=
+        ball.y-p.y;
+
+    const d=
+        Math.hypot(dx,dy);
+
+    const min=
+        ball.r+r;
+
+    if(d>=min||d<.001)
+        return false;
+
+
+    const nx=dx/d;
+    const ny=dy/d;
+
+    const overlap=min-d;
+
+
+    ball.x+=
+        nx*overlap;
+
+    ball.y+=
+        ny*overlap;
+
+
+    const relative=
+        ball.vx*nx+
+        ball.vy*ny;
+
+
+    if(relative<0){
+
+        const impulse=
+            -(1+.82)*relative;
+
+        ball.vx+=
+            nx*impulse;
+
+        ball.vy+=
+            ny*impulse;
+
+    }
+
+
+    return true;
+
+}
+
+
+function ballBodyCollision(ball){
+
+    const body=getBody();
+
+    let hit=false;
+
+
+    if(body.head){
+
+        if(
+            ballPointCollision(
+                ball,
+                body.head,
+                body.head.r
+            )
+        )
+            hit=true;
+
+    }
+
+
+    body.circles.forEach(c=>{
+
+        if(
+            ballPointCollision(
+                ball,
+                c,
+                c.r
+            )
+        )
+            hit=true;
+
+    });
+
+
+    body.segments.forEach(s=>{
+
+        const p=
+            closest(
+                ball,
+                s.a,
+                s.b
+            );
+
+        if(
+            ballPointCollision(
+                ball,
+                p,
+                s.r
+            )
+        )
+            hit=true;
+
+    });
+
+
+    return hit;
+
+}
+
+
+/* =========================================================
+   BALL PHYSICS
+========================================================= */
+
+function updateBall(ball){
+
+    ball.age++;
+
+
+    if(
+        mode==="physics" &&
+        handleGrab(ball)
+    ){
+
+        ball.rotation+=ball.spin;
+
+        return;
+
+    }
+
+
+    ball.vy+=GRAVITY;
+
+
+    ball.vx*=.999;
+    ball.vy*=.999;
+
+
+    ballBodyCollision(ball);
+
+
+    if(ball.x-ball.r<0){
+
+        ball.x=ball.r;
+
+        ball.vx=
+            Math.abs(ball.vx)*.78;
+
+    }
+
+
+    if(ball.x+ball.r>canvas.width){
+
+        ball.x=
+            canvas.width-ball.r;
+
+        ball.vx=
+            -Math.abs(ball.vx)*.78;
+
+    }
+
+
+    if(ball.y-ball.r<0){
+
+        ball.y=ball.r;
+
+        ball.vy=
+            Math.abs(ball.vy)*.78;
+
+    }
+
+
+    if(ball.y+ball.r>canvas.height){
+
+        ball.y=
+            canvas.height-ball.r;
+
+        ball.vy=
+            -Math.abs(ball.vy)*.72;
+
+        ball.vx*=.94;
+
+    }
+
+
+    ball.x+=ball.vx;
+    ball.y+=ball.vy;
+
+    ball.rotation+=ball.spin;
+
+}
+
+
+/* =========================================================
+   BALL DRAW
+========================================================= */
+
+function drawBall(ball){
+
+    ctx.save();
+
+    ctx.globalAlpha=ball.alpha;
+
+
+    const glow=
+        ctx.createRadialGradient(
+
+            ball.x,
+            ball.y,
+            0,
+
+            ball.x,
+            ball.y,
+            ball.r*2.4
+
+        );
+
+    glow.addColorStop(
+        0,
+        "rgba(255,70,100,.65)"
+    );
+
+    glow.addColorStop(
+        1,
+        "rgba(255,0,50,0)"
+    );
+
+
+    ctx.beginPath();
+
+    ctx.arc(
+        ball.x,
+        ball.y,
+        ball.r*2.4,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fillStyle=glow;
+
+    ctx.fill();
+
+
+    const grad=
+        ctx.createRadialGradient(
+
+            ball.x-ball.r*.3,
+            ball.y-ball.r*.35,
+            2,
+
+            ball.x,
+            ball.y,
+            ball.r
+
+        );
+
+
+    grad.addColorStop(0,"#fff");
+    grad.addColorStop(.15,"#ffb4c0");
+    grad.addColorStop(.55,"#ff4164");
+    grad.addColorStop(1,"#820020");
+
+
+    ctx.beginPath();
+
+    ctx.arc(
+        ball.x,
+        ball.y,
+        ball.r,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fillStyle=grad;
+
+    ctx.shadowColor="#ff0044";
+    ctx.shadowBlur=20;
+
+    ctx.fill();
+
+    ctx.shadowBlur=0;
+
+
+    if(ball.grab){
+
+        ctx.beginPath();
+
+        ctx.arc(
+            ball.x,
+            ball.y,
+            ball.r+8,
+            0,
+            Math.PI*2
+        );
+
+        ctx.strokeStyle="#00ff88";
+        ctx.lineWidth=3;
+
+        ctx.stroke();
+
+    }
+
+
+    ctx.restore();
+
+}
+
+
+/* =========================================================
+   BALL TO BALL
+========================================================= */
+
+function ballsCollide(a,b){
+
+    const dx=b.x-a.x;
+    const dy=b.y-a.y;
+
+    const d=Math.hypot(dx,dy);
+
+    const min=a.r+b.r;
+
+    if(d>=min||d<.001)
+        return;
+
+
+    const nx=dx/d;
+    const ny=dy/d;
+
+    const overlap=min-d;
+
+
+    a.x-=nx*overlap*.5;
+    a.y-=ny*overlap*.5;
+
+    b.x+=nx*overlap*.5;
+    b.y+=ny*overlap*.5;
+
+
+    const rvx=b.vx-a.vx;
+    const rvy=b.vy-a.vy;
+
+    const rel=
+        rvx*nx+
+        rvy*ny;
+
+
+    if(rel<0){
+
+        const impulse=
+            -(1+.75)*rel*.5;
+
+
+        a.vx-=
+            nx*impulse;
+
+        a.vy-=
+            ny*impulse;
+
+
+        b.vx+=
+            nx*impulse;
+
+        b.vy+=
+            ny*impulse;
+
+    }
+
+}
+
+
+/* =========================================================
+   GAME STATE
+========================================================= */
+
+let mode="game";
+
+let running=false;
+let gameOver=false;
+
+let health=20;
+let score=0;
+
+let wave=0;
+
+let phase="idle";
+let phaseStart=0;
+
+
+/*
+    NEW PACING
+*/
+
+const PREDICTION_TIME=20000;
+const LASER_WARNING_TIME=1800;
+const LASER_TIME=3000;
+const SURVIVAL_TIME=6000;
+
+let predictionArrows=[];
+let lasers=[];
+
+let waveBalls=[];
+
+let damageCooldown=0;
+
+
+/* =========================================================
+   PREDICTION ARROWS
+========================================================= */
+
+function createPrediction(){
+
+    const side=
+        Math.floor(
+            Math.random()*4
+        );
+
+    let x,y;
+
+    if(side===0){
+
+        x=
+            60+
+            Math.random()*
+            (canvas.width-120);
+
+        y=60;
+
+    }
+
+    if(side===1){
+
+        x=
+            canvas.width-60;
+
+        y=
+            60+
+            Math.random()*
+            (canvas.height-120);
+
+    }
+
+    if(side===2){
+
+        x=
+            60+
+            Math.random()*
+            (canvas.width-120);
+
+        y=
+            canvas.height-60;
+
+    }
+
+    if(side===3){
+
+        x=60;
+
+        y=
+            60+
+            Math.random()*
+            (canvas.height-120);
+
+    }
+
+
+    return {
+
+        x,
+        y,
+
+        side,
+
+        life:
+            1200+
+            Math.random()*1800,
+
+        age:0,
+
+        pulse:
+            Math.random()*6.28
+
+    };
+
+}
+
+
+/* =========================================================
+   DRAW ARROW
+========================================================= */
+
+function drawArrow(a){
+
+    const size=28;
+
+    let angle=0;
+
+    if(a.side===0)
+        angle=Math.PI/2;
+
+    if(a.side===1)
+        angle=Math.PI;
+
+    if(a.side===2)
+        angle=-Math.PI/2;
+
+    if(a.side===3)
+        angle=0;
+
+
+    const pulse=
+        1+
+        Math.sin(a.pulse)*.12;
+
+
+    ctx.save();
+
+    ctx.translate(a.x,a.y);
+    ctx.rotate(angle);
+
+    ctx.globalAlpha=
+        .35+
+        .45*
+        Math.sin(a.age*.01)**2;
+
+
+    ctx.strokeStyle="#ff334f";
+    ctx.fillStyle="#ff334f";
+
+    ctx.lineWidth=3;
+
+    ctx.shadowColor="#ff003c";
+    ctx.shadowBlur=18;
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        -size,
+        0
+    );
+
+    ctx.lineTo(
+        size*.45,
+        0
+    );
+
+    ctx.stroke();
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        size*.45,
+        0
+    );
+
+    ctx.lineTo(
+        size*.45-size*.45,
+        -size*.45
+    );
+
+    ctx.lineTo(
+        size*.45-size*.45,
+        size*.45
+    );
+
+    ctx.closePath();
+
+    ctx.fill();
+
+
+    ctx.restore();
+
+}
+
+
+/* =========================================================
+   LASER CREATION
+========================================================= */
+
+function randomLaser(){
+
+    const side=
+        Math.floor(
+            Math.random()*4
+        );
+
+
+    let x,y,angle;
+
+
+    const jitter=
+        (Math.random()-.5)*.55;
+
+
+    if(side===0){
+
+        x=
+            Math.random()*canvas.width;
+
+        y=-30;
+
+        angle=
+            Math.PI/2+jitter;
+
+    }
+
+    else if(side===1){
+
+        x=
+            canvas.width+30;
+
+        y=
+            Math.random()*canvas.height;
+
+        angle=
+            Math.PI+jitter;
+
+    }
+
+    else if(side===2){
+
+        x=
+            Math.random()*canvas.width;
+
+        y=
+            canvas.height+30;
+
+        angle=
+            -Math.PI/2+jitter;
+
+    }
+
+    else{
+
+        x=-30;
+
+        y=
+            Math.random()*canvas.height;
+
+        angle=
+            jitter;
+
+    }
+
+
+    return {
+
+        x,
+        y,
+
+        angle,
+
+        length:
+            Math.hypot(
+                canvas.width,
+                canvas.height
+            )*1.7,
+
+        width:
+            7+
+            Math.random()*6,
+
+        active:false,
+
+        life:LASER_TIME,
+
+        damageTimer:0
+
+    };
+
+}
+
+
+/* =========================================================
+   LASER COLLISION
+========================================================= */
+
+function pointLineDistance(
+    px,py,
+    x1,y1,
+    x2,y2
+){
+
+    const A=px-x1;
+    const B=py-y1;
+
+    const C=x2-x1;
+    const D=y2-y1;
+
+    const dot=
+        A*C+B*D;
+
+    const len=
+        C*C+D*D;
+
+    let t=
+        len
+        ?dot/len
+        :0;
+
+    t=clamp(t,0,1);
+
+
+    const xx=
+        x1+t*C;
+
+    const yy=
+        y1+t*D;
+
+
+    return Math.hypot(
+        px-xx,
+        py-yy
+    );
+
+}
+
+
+function laserHitsBody(laser){
+
+    if(!poseLandmarks)
+        return false;
+
+
+    const body=getBody();
+
+
+    const ex=
+        laser.x+
+        Math.cos(laser.angle)*
+        laser.length;
+
+    const ey=
+        laser.y+
+        Math.sin(laser.angle)*
+        laser.length;
+
+
+    if(body.head){
+
+        if(
+            pointLineDistance(
+
+                body.head.x,
+                body.head.y,
+
+                laser.x,
+                laser.y,
+
+                ex,
+                ey
+
+            )
+            <
+            body.head.r+
+            laser.width
+        )
+            return true;
+
+    }
+
+
+    for(const c of body.circles){
+
+        if(
+            pointLineDistance(
+
+                c.x,
+                c.y,
+
+                laser.x,
+                laser.y,
+
+                ex,
+                ey
+
+            )
+            <
+            c.r+
+            laser.width
+        )
+            return true;
+
+    }
+
+
+    for(const s of body.segments){
+
+        const mx=
+            (s.a.x+s.b.x)/2;
+
+        const my=
+            (s.a.y+s.b.y)/2;
+
+
+        if(
+
+            pointLineDistance(
+
+                s.a.x,
+                s.a.y,
+
+                laser.x,
+                laser.y,
+
+                ex,
+                ey
+
+            )
+            <
+            s.r+
+            laser.width
+
+        )
+            return true;
+
+
+        if(
+
+            pointLineDistance(
+
+                s.b.x,
+                s.b.y,
+
+                laser.x,
+                laser.y,
+
+                ex,
+                ey
+
+            )
+            <
+            s.r+
+            laser.width
+
+        )
+            return true;
+
+
+        if(
+
+            pointLineDistance(
+
+                mx,
+                my,
+
+                laser.x,
+                laser.y,
+
+                ex,
+                ey
+
+            )
+            <
+            s.r+
+            laser.width
+
+        )
+            return true;
+
+    }
+
+
+    return false;
+
+}
+
+
+/* =========================================================
+   DAMAGE
+========================================================= */
+
+function damage(){
+
+    if(damageCooldown>0)
+        return;
+
+    health--;
+
+    damageCooldown=650;
+
+    updateHealth();
+
+    if(health<=0){
+
+        lose();
+
+    }
+
+}
+
+
+/* =========================================================
+   WAVE CREATION
+========================================================= */
+
+function createWave(){
+
+    predictionArrows=[];
+    lasers=[];
+    waveBalls=[];
+
+
+    /*
+       Initial prediction arrows.
+    */
+
+    const initial=
+        3+
+        Math.min(wave,5);
+
+
+    for(let i=0;i<initial;i++){
+
+        predictionArrows.push(
+            createPrediction()
+        );
+
+    }
+
+
+    /*
+       Laser count increases slowly.
+    */
+
+    const laserCount=
+        Math.min(
+            1+
+            Math.floor((wave-1)/2),
+            4
+        );
+
+
+    for(let i=0;i<laserCount;i++){
+
+        lasers.push(
+            randomLaser()
+        );
+
+    }
+
+
+    /*
+       Balls from wave 6 onward.
+    */
+
+    if(wave>=6){
+
+        const amount=
+            Math.min(
+                wave-5,
+                4
+            );
+
+
+        for(let i=0;i<amount;i++){
+
+            waveBalls.push(
+
+                makeBall(
+                    Math.floor(
+                        Math.random()*4
+                    )
+                )
+
+            );
+
+        }
+
+    }
+
+}
+
+
+/* =========================================================
+   START GAME
+========================================================= */
+
+function beginGame(){
+
+    running=true;
+    gameOver=false;
+
+    health=20;
+    score=0;
+    wave=0;
+
+    predictionArrows=[];
+    lasers=[];
+    waveBalls=[];
+
+    updateHealth();
+
+    scoreEl.textContent="0";
+
+    waveEl.textContent="—";
+
+    timerEl.textContent="10";
+
+    objectiveEl.textContent=
+        "GET INTO POSITION • GAME STARTS IN 10 SEC";
+
+
+    startBtn.textContent=
+        "■ RUNNING";
+
+    startBtn.classList.add("running");
+
+
+    phase="position";
+
+    phaseStart=
+        performance.now();
+
+
+    showCenter(
+        "GET READY",
+        "10 SECOND POSITIONING"
+    );
+
+}
+
+
+/* =========================================================
+   NEXT WAVE
+========================================================= */
+
+function startNextWave(){
+
+    wave++;
+
+
+    if(wave>10){
+
+        win();
+
+        return;
+
+    }
+
+
+    createWave();
+
+
+    /*
+       Important:
+       wave starts with prediction,
+       NOT laser.
+    */
+
+    phase="prediction";
+
+    phaseStart=
+        performance.now();
+
+
+    waveEl.textContent=
+        wave+" / 10";
+
+    timerEl.textContent=
+        "20.0";
+
+
+    objectiveEl.textContent=
+        "PREDICTION PHASE • WATCH THE ARROWS";
+
+
+    showCenter(
+        "WAVE "+wave,
+        "WATCH THE PREDICTIONS"
+    );
+
+}
+
+
+/* =========================================================
+   UPDATE PREDICTION
+========================================================= */
+
+function updatePrediction(){
+
+    const now=
+        performance.now();
+
+    const elapsed=
+        now-phaseStart;
+
+
+    const remaining=
+        Math.max(
+            0,
+            20-
+            elapsed/1000
+        );
+
+
+    timerEl.textContent=
+        remaining.toFixed(1);
+
+
+    /*
+       Random arrows keep appearing.
+    */
+
+    if(
+        Math.random()
+        <
+        .018+
+        wave*.002
+    ){
+
+        predictionArrows.push(
+            createPrediction()
+        );
+
+    }
+
+
+    predictionArrows.forEach(a=>{
+
+        a.age++;
+        a.life-=16;
+        a.pulse+=.08;
+
+    });
+
+
+    predictionArrows=
+        predictionArrows.filter(
+            a=>a.life>0
+        );
+
+
+    /*
+       After 20 seconds:
+       actual laser warning.
+    */
+
+    if(elapsed>=PREDICTION_TIME){
+
+        phase="laserWarning";
+
+        phaseStart=now;
+
+        lasers.forEach(l=>{
+
+            /*
+               New final direction.
+            */
+
+            const n=
+                randomLaser();
+
+            Object.assign(l,n);
+
+        });
+
+
+        showCenter(
+            "LOCKING...",
+            "LASER PREDICTION CONFIRMED"
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   LASER WARNING
+========================================================= */
+
+function updateLaserWarning(){
+
+    const elapsed=
+        performance.now()-
+        phaseStart;
+
+
+    const remaining=
+        Math.max(
+            0,
+            LASER_WARNING_TIME-
+            elapsed
+        );
+
+
+    timerEl.textContent=
+        "LOCK "+
+        (remaining/1000).toFixed(1);
+
+
+    if(elapsed>=LASER_WARNING_TIME){
+
+        lasers.forEach(l=>{
+
+            l.active=true;
+
+        });
+
+
+        phase="laser";
+
+        phaseStart=
+            performance.now();
+
+
+        showCenter(
+            "WARNING",
+            "DODGE THE LASER"
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   LASER PHASE
+========================================================= */
+
+function updateLaser(){
+
+    const now=
+        performance.now();
+
+    const elapsed=
+        now-phaseStart;
+
+
+    const remaining=
+        Math.max(
+            0,
+            LASER_TIME-
+            elapsed
+        );
+
+
+    timerEl.textContent=
+        "LASER "+
+        (remaining/1000).toFixed(1);
+
+
+    lasers.forEach(l=>{
+
+        l.life-=16;
+
+        if(
+            l.damageTimer>0
+        )
+            l.damageTimer-=16;
+
+
+        if(
+            l.damageTimer<=0 &&
+            laserHitsBody(l)
+        ){
+
+            damage();
+
+            l.damageTimer=
+                650;
+
+        }
+
+    });
+
+
+    if(elapsed>=LASER_TIME){
+
+        phase="survival";
+
+        phaseStart=now;
+
+        showCenter(
+            "LASER CLEAR",
+            "NOW SURVIVE"
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   SURVIVAL
+========================================================= */
+
+function updateSurvival(){
+
+    const elapsed=
+        performance.now()-
+        phaseStart;
+
+
+    const remaining=
+        Math.max(
+            0,
+            SURVIVAL_TIME-
+            elapsed
+        );
+
+
+    timerEl.textContent=
+        "SURVIVE "+
+        (remaining/1000).toFixed(1);
+
+
+    /*
+       Keep body safe but
+       random micro hazards
+       can appear in later waves.
+    */
+
+    if(
+        wave>=6 &&
+        Math.random()<.006
+    ){
+
+        if(waveBalls.length<5){
+
+            waveBalls.push(
+                makeBall(
+                    Math.floor(
+                        Math.random()*4
+                    )
+                )
+            );
+
+        }
+
+    }
+
+
+    waveBalls.forEach(
+        updateBall
+    );
+
+
+    for(
+        let i=0;
+        i<waveBalls.length;
+        i++
+    ){
+
+        for(
+            let j=i+1;
+            j<waveBalls.length;
+            j++
+        ){
+
+            ballsCollide(
+                waveBalls[i],
+                waveBalls[j]
+            );
+
+        }
+
+    }
+
+
+    if(elapsed>=SURVIVAL_TIME){
+
+        score+=wave*100;
+
+        scoreEl.textContent=score;
+
+        phase="skill";
+
+        phaseStart=
+            performance.now();
+
+
+        showCenter(
+            "YOU GOT SKILLS",
+            "WAVE "+wave+" CLEARED"
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   SKILL TRANSITION
+========================================================= */
+
+function updateSkill(){
+
+    const elapsed=
+        performance.now()-
+        phaseStart;
+
+
+    timerEl.textContent=
+        "NEXT";
+
+
+    if(elapsed>=1800){
+
+        startNextWave();
+
+    }
+
+}
+
+
+/* =========================================================
+   GAME UPDATE
+========================================================= */
+
+function updateGame(){
+
+    if(!running)
+        return;
+
+
+    if(damageCooldown>0)
+        damageCooldown-=16;
+
+
+    if(phase==="position"){
+
+        const elapsed=
+            performance.now()-
+            phaseStart;
+
+
+        const remaining=
+            Math.max(
+                0,
+                10-
+                elapsed/1000
+            );
+
+
+        timerEl.textContent=
+            remaining.toFixed(1);
+
+
+        if(elapsed>=10000){
+
+            startNextWave();
+
+        }
+
+        return;
+
+    }
+
+
+    if(phase==="prediction")
+        updatePrediction();
+
+    else if(phase==="laserWarning")
+        updateLaserWarning();
+
+    else if(phase==="laser")
+        updateLaser();
+
+    else if(phase==="survival")
+        updateSurvival();
+
+    else if(phase==="skill")
+        updateSkill();
+
+}
+
+
+/* =========================================================
+   DRAW LASERS
+========================================================= */
+
+function drawLasers(){
+
+    if(mode!=="game")
+        return;
+
+
+    lasers.forEach(l=>{
+
+        const ex=
+            l.x+
+            Math.cos(l.angle)*
+            l.length;
+
+        const ey=
+            l.y+
+            Math.sin(l.angle)*
+            l.length;
+
+
+        /*
+           Warning / charging
+        */
+
+        if(
+            phase==="laserWarning"
+            ||
+            phase==="prediction"
+        ){
+
+            ctx.save();
+
+            ctx.globalAlpha=
+                .15+
+                .12*
+                Math.sin(
+                    performance.now()*.01
+                )**2;
+
+
+            ctx.strokeStyle="#ff334f";
+
+            ctx.lineWidth=2;
+
+            ctx.setLineDash([
+                10,
+                18
+            ]);
+
+
+            ctx.beginPath();
+
+            ctx.moveTo(
+                l.x,
+                l.y
+            );
+
+            ctx.lineTo(
+                ex,
+                ey
+            );
+
+            ctx.stroke();
+
+
+            ctx.setLineDash([]);
+
+            ctx.restore();
+
+        }
+
+
+        /*
+           Actual laser
+        */
+
+        if(
+            phase==="laser"
+        ){
+
+            ctx.save();
+
+
+            ctx.beginPath();
+
+            ctx.moveTo(
+                l.x,
+                l.y
+            );
+
+            ctx.lineTo(
+                ex,
+                ey
+            );
+
+
+            ctx.strokeStyle=
+                "rgba(255,0,60,.22)";
+
+            ctx.lineWidth=
+                l.width*5;
+
+            ctx.shadowColor="#ff003c";
+            ctx.shadowBlur=30;
+
+            ctx.stroke();
+
+
+            ctx.beginPath();
+
+            ctx.moveTo(
+                l.x,
+                l.y
+            );
+
+            ctx.lineTo(
+                ex,
+                ey
+            );
+
+
+            ctx.strokeStyle="#ff234f";
+
+            ctx.lineWidth=
+                l.width;
+
+            ctx.shadowColor="#ff003c";
+            ctx.shadowBlur=15;
+
+            ctx.stroke();
+
+
+            ctx.restore();
+
+        }
+
+    });
+
+}
+
+
+/* =========================================================
+   PHYSICS MODE
+========================================================= */
+
+let physicsSpawnTimer=0;
+
+function updatePhysics(){
+
+    if(!running)
+        return;
+
+
+    physicsSpawnTimer-=16;
+
+
+    if(
+        physicsSpawnTimer<=0
+        &&
+        balls.length<MAX_BALLS
+    ){
+
+        balls.push(
+
+            makeBall(
+                Math.floor(
+                    Math.random()*4
+                )
+            )
+
+        );
+
+
+        physicsSpawnTimer=
+            1000+
+            Math.random()*1500;
+
+    }
+
+
+    /*
+       5 minutes = 18000 frames
+       at roughly 60fps.
+    */
+
+    balls.forEach(b=>{
+
+        b.age++;
+
+        if(
+            b.age>
+            18000
+        ){
+
+            b.alpha-=.02;
+
+        }
+
+    });
+
+
+    /*
+       Oldest disappears,
+       allowing new ball to enter.
+    */
+
+    balls=
+        balls.filter(
+            b=>b.alpha>0
+        );
+
+
+    balls.forEach(
+        updateBall
+    );
+
+
+    for(
+        let i=0;
+        i<balls.length;
+        i++
+    ){
+
+        for(
+            let j=i+1;
+            j<balls.length;
+            j++
+        ){
+
+            ballsCollide(
+                balls[i],
+                balls[j]
+            );
+
+        }
+
+    }
+
+}
+
+
+/* =========================================================
+   HEALTH
+========================================================= */
+
+function updateHealth(){
+
+    let text="";
+
+    for(let i=0;i<20;i++){
+
+        text+=
+            i<health
+            ?"♥ "
+            :"♡ ";
+
+    }
+
+    healthEl.textContent=text;
+
+}
+
+
+/* =========================================================
+   CENTER MESSAGE
+========================================================= */
+
+let centerTimer;
+
+function showCenter(big,sub){
+
+    center.querySelector(".big")
+        .textContent=big;
+
+    center.querySelector(".sub")
+        .textContent=sub;
+
+    center.style.opacity=1;
+
+    clearTimeout(centerTimer);
+
+    centerTimer=setTimeout(()=>{
+
+        center.style.opacity=0;
+
+    },1500);
+
+}
+
+
+/* =========================================================
+   WIN / LOSE
+========================================================= */
+
+function lose(){
+
+    running=false;
+    gameOver=true;
+
+    startBtn.textContent="▶ START";
+    startBtn.classList.remove("running");
+
+    gameOverEl.style.display="flex";
+
+}
+
+
+function win(){
+
+    running=false;
+
+    startBtn.textContent="▶ START";
+    startBtn.classList.remove("running");
+
+    showCenter(
+        "YOU WIN",
+        "ALL 10 WAVES CLEARED"
+    );
+
+}
+
+
+/* =========================================================
+   MODE SWITCH
+========================================================= */
+
+function setMode(newMode){
+
+    mode=newMode;
+
+    running=false;
+    gameOver=false;
+
+    balls=[];
+    waveBalls=[];
+    lasers=[];
+    predictionArrows=[];
+
+    health=20;
+    score=0;
+    wave=0;
+
+    phase="idle";
+
+    updateHealth();
+
+    scoreEl.textContent="0";
+    waveEl.textContent="—";
+    timerEl.textContent="—";
+
+    gameOverEl.style.display="none";
+
+    startBtn.textContent="▶ START";
+    startBtn.classList.remove("running");
+
+
+    document
+    .querySelectorAll(".mode")
+    .forEach(btn=>{
+
+        btn.classList.toggle(
+            "active",
+            btn.dataset.mode===newMode
+        );
+
+    });
+
+
+    if(mode==="game"){
+
+        objectiveEl.textContent=
+            "10 WAVES • PREDICTION → LASER → 6 SEC";
+
+        statusEl.textContent=
+            "GAME MODE • BODY ONLY";
+
+    }else{
+
+        objectiveEl.textContent=
+            "GRAB • TAP • KICK • MAX 25 BALLS";
+
+        statusEl.textContent=
+            "PHYSICS MODE • BODY + HANDS";
+
+    }
+
+}
+
+
+/* =========================================================
+   START
+========================================================= */
+
+startBtn.onclick=()=>{
+
+    if(running){
+
+        running=false;
+
+        startBtn.textContent="▶ START";
+        startBtn.classList.remove("running");
+
+        return;
+
+    }
+
+
+    if(mode==="game"){
+
+        beginGame();
+
+    }else{
+
+        running=true;
+
+        balls=[];
+
+        physicsSpawnTimer=0;
+
+        startBtn.textContent=
+            "■ RUNNING";
+
+        startBtn.classList.add(
+            "running"
+        );
+
+        objectiveEl.textContent=
+            "GRAB • TAP • KICK THE BALLS";
+
+    }
+
+};
+
+
+/* =========================================================
+   KEYBOARD
+========================================================= */
+
+addEventListener("keydown",e=>{
+
+    if(e.key==="1")
+        setMode("game");
+
+    if(e.key==="2")
+        setMode("physics");
+
+
+    if(
+        e.key.toLowerCase()==="r"
+    ){
+
+        gameOverEl.style.display="none";
+
+        if(mode==="game"){
+
+            beginGame();
+
+        }else{
+
+            running=true;
+            balls=[];
+
+        }
+
+    }
+
+});
+
+
+document
+.querySelectorAll(".mode")
+.forEach(btn=>{
+
+    btn.onclick=()=>{
+
+        setMode(
+            btn.dataset.mode
+        );
+
+    };
+
+});
+
+
+/* =========================================================
+   CAMERA DRAW
+========================================================= */
+
+function drawCamera(){
+
+    if(video.readyState<2)
+        return;
+
+
+    ctx.save();
+
+    ctx.scale(-1,1);
+
+    ctx.drawImage(
+
+        video,
+
+        -canvas.width,
+        0,
+
+        canvas.width,
+        canvas.height
+
+    );
+
+    ctx.restore();
+
+}
+
+
+/* =========================================================
+   TRACK UI
+========================================================= */
+
+function updateTrackingUI(){
+
+    const now=
+        performance.now();
+
+
+    const bodyOK=
+        poseLandmarks &&
+        now-lastPose<1500;
+
+
+    trackEl.textContent=
+        "BODY: "+
+        (
+            bodyOK
+            ?"OK"
+            :"--"
+        );
+
+
+    if(mode==="physics"){
+
+        const handOK=
+            handsLandmarks.length>0 &&
+            now-lastHands<1500;
+
+
+        trackEl.textContent+=
+            " | HANDS: "+
+            (
+                handOK
+                ?handsLandmarks.length
+                :"--"
+            );
+
+    }
+
+
+    if(bodyOK){
+
+        if(mode==="game"){
+
+            statusEl.textContent=
+                "BODY TRACKED • DODGE";
+
+        }else{
+
+            statusEl.textContent=
+                "BODY + HAND PHYSICS";
+
+        }
+
+    }
+
+}
+
+
+/* =========================================================
+   FPS
+========================================================= */
+
+let fpsFrames=0;
+let fpsClock=performance.now();
+
+function updateFPS(){
+
+    fpsFrames++;
+
+    const now=
+        performance.now();
+
+
+    if(
+        now-fpsClock>=1000
+    ){
+
+        fpsEl.textContent=
+            "FPS: "+
+            fpsFrames;
+
+        fpsFrames=0;
+
+        fpsClock=now;
+
+    }
+
+}
+
+
+/* =========================================================
+   MAIN LOOP
+========================================================= */
+
+function render(){
+
+    requestAnimationFrame(render);
+
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+
+    drawCamera();
+
+
+    if(mode==="game"){
+
+        updateGame();
+
+        /*
+           Prediction arrows.
+        */
+
+        if(
+            phase==="prediction"
+            ||
+            phase==="laserWarning"
+        ){
+
+            predictionArrows.forEach(
+                drawArrow
+            );
+
+        }
+
+
+        drawLasers();
+
+
+        waveBalls.forEach(
+            drawBall
+        );
+
+    }else{
+
+        updatePhysics();
+
+        balls.forEach(
+            drawBall
+        );
+
+    }
+
+
+    /*
+       Body ALWAYS visible.
+    */
+
+    drawBody();
+
+
+    /*
+       Hands ONLY in Physics.
+    */
+
+    drawHands();
+
+
+    updateTrackingUI();
+    updateFPS();
+
+}
+
+
+/* =========================================================
+   INIT
+========================================================= */
+
+setMode("game");
+
+render();
+
+startCamera();
+
+</script>
+
 </body>
 </html>
